@@ -94,13 +94,14 @@ textarea{width:100%;min-height:120px;font:13px/1.4 ui-monospace,monospace;border
   <button class="btn ghost" id="backBtn" type="button">&larr; Back to counting</button>
   <h2>Review and send</h2>
   <div class="stats" id="stats"></div>
-  <div class="box" id="missingBox" hidden><b>Not counted yet</b><ul id="missingList"></ul></div>
+  <div class="box" id="missingBox" hidden style="border-color:var(--red)"><b class="low">Every drink needs a number before you can send. Still blank:</b><ul id="missingList"></ul><p class="hint" style="margin:8px 0 0">Go back and enter a count for each one. Use "None on hand" for 0.</p></div>
   <div class="field"><label for="who">Your name</label><input type="text" id="who" autocomplete="name" placeholder="Who counted"></div>
   <div class="field"><label for="mgr">Manager approving</label><input type="text" id="mgr" value="Douglas"></div>
   <div class="field"><label for="pin">Store PIN</label><input type="password" id="pin" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="Ask your manager"><div class="hint">Without the right PIN the count is not received.</div></div>
   <label class="check"><input type="checkbox" id="approved"> <span>The manager reviewed this count and approves it. Douglas approves before clocking out.</span></label>
   <div class="actions">
     <button class="btn" id="sendBtn" type="button" disabled>Send count</button>
+    <span class="hint" id="sendWhy"></span>
   </div>
   <p class="hint">Sending emails Simon, Angelica and admin@ a report: your count vs what Toast shows, anything that looks off, and what to order. It does not change Toast, so don't change Toast's counts before you count.</p>
   <div id="after" hidden>
@@ -206,7 +207,12 @@ function openReview(){
   try { $("who").value = localStorage.getItem(KEY+"-who") || $("who").value; $("pin").value = localStorage.getItem(KEY+"-pin") || ""; } catch (e) {}
   check(); window.scrollTo(0,0);
 }
-function check(){ $("sendBtn").disabled = !($("who").value.trim() && $("pin").value.trim() && $("approved").checked && payload()); }
+function check(){
+  const left = DRINKS.filter(d => !isDone(d.id)).length;
+  const ok = left === 0 && $("who").value.trim() && $("pin").value.trim() && $("approved").checked;
+  $("sendBtn").disabled = !ok;
+  $("sendWhy").textContent = left ? `${left} drink${left === 1 ? "" : "s"} still need a count.` : (!$("who").value.trim() ? "Enter your name." : !$("pin").value.trim() ? "Enter the store PIN." : !$("approved").checked ? "Manager must approve." : "");
+}
 ["who","mgr","pin","approved"].forEach(id => $(id).addEventListener("input", check));
 $("approved").addEventListener("change", check);
 $("reviewBtn").addEventListener("click", openReview);
