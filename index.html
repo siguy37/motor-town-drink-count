@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><title>Motor Town Drink Count</title><style>body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style></head><body><title>Motor Town Drink Count</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><title>Motor Town Drink Inventory</title><style>body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style></head><body><title>Motor Town Drink Inventory</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -78,7 +78,7 @@ textarea{width:100%;min-height:120px;font:13px/1.4 ui-monospace,monospace;border
 
 <header class="wrap" id="hdr">
   <div class="top">
-    <h1>Motor Town <span>Drink Count</span></h1>
+    <h1>Motor Town <span>Drink Inventory</span></h1>
     <div class="count" id="countTxt">0 of 0 counted</div>
   </div>
   <div class="bar"><i id="barFill"></i></div>
@@ -226,7 +226,7 @@ $("sendBtn").addEventListener("click", () => {
   [["d", payload()], ["who", whoTxt], ["pin", pin]].forEach(([n,v]) => { const i = document.createElement("input"); i.type = "hidden"; i.name = n; i.value = v; f.appendChild(i); });
   document.body.appendChild(f); try { f.submit(); } catch (e) {} f.remove();
   const lines = DRINKS.filter(d => isDone(d.id)).map(d => `${d.name}: ${total(d.id)}`);
-  $("copyTxt").value = `Motor Town drink count by ${whoTxt}\nCODE ${payload()}\n\n` + lines.join("\n");
+  $("copyTxt").value = `Motor Town drink inventory by ${whoTxt}\nCODE ${payload()}\n\n` + lines.join("\n");
   $("after").hidden = false; $("sendBtn").textContent = "Send again";
 });
 $("copyBtn").addEventListener("click", async () => { try { await navigator.clipboard.writeText($("copyTxt").value); $("copyBtn").textContent = "Copied"; } catch (e) { $("copyTxt").select(); } });
