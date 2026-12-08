@@ -56,6 +56,10 @@ main{padding-block:14px 120px}
 .tot label{font-size:12px;color:var(--sub)}
 .tot b{display:block;font:800 26px/44px "Barlow Condensed"}
 .zero{margin-top:8px;border:0;background:none;color:var(--sub);font:600 14px Barlow;text-decoration:underline;cursor:pointer;padding:4px 0}
+.acts{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center}
+.same{margin-top:8px;border:1px solid var(--line);background:var(--field);color:var(--ink);font:600 14px Barlow;border-radius:8px;cursor:pointer;padding:8px 12px;min-height:40px}
+.same:active{background:var(--line)}
+.step input.pre{color:var(--sub);font-style:italic;font-weight:600}
 .low{color:var(--red);font-weight:700}
 .tot b.ok{color:var(--ok)}
 .quick{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
@@ -123,6 +127,7 @@ textarea{width:100%;min-height:120px;font:13px/1.4 ui-monospace,monospace;border
 <main class="wrap" id="countView">
   <div class="banner okb" id="resume" hidden><span id="resumeTxt"></span><button class="qb" type="button" id="startOver">Start over</button></div>
   <p class="hint">Count every single can and bottle you have (cooler, shelf and backstock together), not cases. Every number saves on this phone as you type, so you can close the app and pick up later. Opened it from a text or Sling? Open it in Safari or Chrome so it keeps your progress.</p>
+  <p class="hint" id="lastHint" hidden></p>
   <div id="list"></div>
 </main>
 
@@ -130,7 +135,7 @@ textarea{width:100%;min-height:120px;font:13px/1.4 ui-monospace,monospace;border
   <button class="btn ghost" id="backBtn" type="button">&larr; Back to counting</button>
   <h2>Review and send</h2>
   <div class="stats" id="stats"></div>
-  <div class="box" id="missingBox" hidden style="border-color:var(--red)"><b class="low">Every drink needs a number before you can send. Still blank:</b><ul id="missingList"></ul><p class="hint" style="margin:8px 0 0">Go back and enter a count for each one. Use "None on hand" for 0.</p></div>
+  <div class="box" id="missingBox" hidden style="border-color:var(--red)"><b class="low">Every drink needs a number before you can send. Still not counted or confirmed:</b><ul id="missingList"></ul><p class="hint" style="margin:8px 0 0">Go back and enter a count for each one, or tap “Same as last” if it hasn’t changed. Use “None on hand” for 0.</p></div>
   <div class="field"><label for="who">Your name</label><input type="text" id="who" autocomplete="name" placeholder="Who counted"></div>
   <div class="field"><label for="mgr">Manager approving</label><input type="text" id="mgr" value="Douglas"></div>
   <div class="field"><label for="pin">Store PIN</label><input type="password" id="pin" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="Ask your manager"><div class="hint">Without the right PIN the count is not received.</div></div>
@@ -196,6 +201,9 @@ const store = {
   set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
 };
 let state = store.get(KEY, {}) || {};
+// Last sent count, preloaded into the boxes so staff only adjust what changed.
+// A preloaded number is NOT counted until it is changed or confirmed ("Same as last").
+let LAST = store.get(KEY + "-last", {}) || {}, LAST_DAY = store.get(KEY + "-lastday", "") || "", LAST_SENT = store.get(KEY + "-lastsent", 0) || 0;
 let savedAt = store.get(KEY + "-at", null);
 const sentAt = store.get(KEY + "-sentat", null);
 if (sentAt && savedAt && sentAt >= savedAt) { state = {}; savedAt = null; store.set(KEY, state); }
@@ -234,7 +242,8 @@ function picFor(d){
 const byId = id => DRINKS.find(d => d.id === id);
 
 /* ---------------- Count ---------------- */
-function val(id){ return state[id] != null ? state[id] : ""; }
+function val(id){ return state[id] != null ? state[id] : (LAST[id] != null ? LAST[id] : ""); }
+function isPre(id){ return state[id] == null && LAST[id] != null; }
 function isDone(id){ return state[id] != null; }
 function total(id){ return +state[id] || 0; }
 
@@ -252,16 +261,22 @@ function render(){
           <div class="ctr"><label for="n${d.id}">How many on hand</label><div class="step"><button type="button" data-a="-" data-id="${d.id}" aria-label="Minus one">−</button><input id="n${d.id}" type="number" inputmode="numeric" min="0" max="999" data-k="n" data-id="${d.id}" value="${val(d.id)}"><button type="button" data-a="+" data-id="${d.id}" aria-label="Plus one">+</button></div></div>
           <div class="tot"><label>vs par</label><b id="t${d.id}">–</b></div>
         </div>
-        <button class="zero" type="button" data-zero="${d.id}">None on hand</button></div>
+        <div class="acts">${LAST[d.id] != null ? `<button class="same" type="button" data-same="${d.id}" id="s${d.id}">✓ Same as last (${esc(LAST[d.id])})</button>` : ""}<button class="zero" type="button" data-zero="${d.id}">None on hand</button></div></div>
       </article>`; }).join("") + `</div>`;
   }).join("");
   DRINKS.forEach(d => paint(d.id));
+  const nPre = DRINKS.filter(d => LAST[d.id] != null).length;
+  $("lastHint").hidden = !nPre;
+  if (nPre) $("lastHint").innerHTML = `<b>Numbers in grey are from the last count${LAST_DAY ? " (" + esc(dshort(LAST_DAY)) + ")" : ""}.</b> Count each drink and use − / + or type to fix any that changed, or tap <b>✓ Same as last</b> if it's the same. A drink isn't counted until you do one of those.`;
   progress();
 }
 function paint(id){
   const card = $("d"+id), t = $("t"+id), d = byId(id);
   if (!card || !d) return;
   card.classList.toggle("done", isDone(id));
+  const inp = $("n"+id), sb = $("s"+id);
+  if (inp) inp.classList.toggle("pre", isPre(id));
+  if (sb) sb.hidden = isDone(id);
   if (isDone(id)) { const n = total(id); t.textContent = n < d.par ? "LOW" : "OK"; t.classList.toggle("low", n < d.par); t.classList.toggle("ok", n >= d.par); } else { t.textContent = "–"; t.classList.remove("low","ok"); }
 }
 function progress(){
@@ -313,6 +328,10 @@ $("sendBtn").addEventListener("click", () => {
   const who = $("who").value.trim(), mgr = $("mgr").value.trim();
   const pin = $("pin").value.trim();
   store.set(KEY+"-who", who); store.set(KEY+"-pin", pin); store.set(KEY+"-sentat", Date.now());
+  // this count becomes the numbers preloaded next time
+  const sent = {}; DRINKS.forEach(d => { if (isDone(d.id)) sent[d.id] = total(d.id); });
+  LAST = Object.assign({}, LAST, sent); LAST_DAY = todayStr(); LAST_SENT = Date.now();
+  store.set(KEY+"-last", LAST); store.set(KEY+"-lastday", LAST_DAY); store.set(KEY+"-lastsent", LAST_SENT);
   const whoTxt = mgr ? `${who} (approved by ${mgr})` : who;
   const f = document.createElement("form"); f.method = "POST"; f.action = HOOK; f.target = "_blank";
   [["d", payload()], ["who", whoTxt], ["pin", pin]].forEach(([n,v]) => { const i = document.createElement("input"); i.type = "hidden"; i.name = n; i.value = v; f.appendChild(i); });
@@ -346,6 +365,16 @@ async function loadFeed(){
     const r = await fetch(FEED + "&t=" + Date.now(), {credentials: "omit", cache: "no-store"});
     if (!r.ok) throw new Error(r.status);
     const rows = parseCSV(await r.text());
+    const lastRow = rows.find(x => x.type === "last" && x.ordered);
+    // Use the server's last count unless this phone sent a count in the last 15 minutes (the feed may not have it yet).
+    if (lastRow && (Date.now() - LAST_SENT > 15 * 60 * 1000 || (lastRow.order_date || "") > LAST_DAY)) {
+      const nl = {};
+      lastRow.ordered.split(/\s+/).forEach(p => { const m = /^(\d+)=(\d+)$/.exec(p); if (m) nl[+m[1]] = +m[2]; });
+      if (Object.keys(nl).length && JSON.stringify(nl) !== JSON.stringify(LAST)) {
+        LAST = nl; LAST_DAY = lastRow.order_date || ""; store.set(KEY+"-last", LAST); store.set(KEY+"-lastday", LAST_DAY);
+        render(); showResume();
+      }
+    }
     const drinks = rows.filter(x => x.type === "drink" && x.name && x.drink_id !== "");
     if (drinks.length >= 20) {
       const nd = drinks.map(x => ({id: +x.drink_id, cat: CATKEYS.includes(x.category) ? x.category : "Soft Drink", name: x.name, vendor: x.vendor, par: +x.par || 0, img: x.photo_url, isNew: !BASE_ORDER.has(+x.drink_id)}));
@@ -475,6 +504,7 @@ document.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.a) { const id = +b.dataset.id, inp = $("n"+id); const cur = +inp.value || 0; const nv = Math.max(0, cur + (b.dataset.a === "+" ? 1 : -1)); inp.value = nv; setVal(id, nv); }
   else if (b.dataset.zero) { const id = +b.dataset.zero; $("n"+id).value = 0; setVal(id, 0); }
+  else if (b.dataset.same) { const id = +b.dataset.same; if (LAST[id] != null) { $("n"+id).value = LAST[id]; setVal(id, LAST[id]); } }
   else if (b.dataset.cat) { const i = CATS.findIndex(c => c[0] === b.dataset.cat); const el = $("cat-"+i); if (el) window.scrollTo({top: el.getBoundingClientRect().top + window.scrollY - $("hdr").offsetHeight - 8, behavior: "smooth"}); }
   else if (b.dataset.mode) setMode(b.dataset.mode);
   else if (b.dataset.ra || b.dataset.rd) { const k = b.dataset.k, f = b.dataset.ra ? "got" : "dmg", inp = $((f === "got" ? "rg-" : "rd-") + k); const cur = inp.value === "" ? (f === "got" && inp.placeholder ? +inp.placeholder : 0) : +inp.value; const nv = Math.max(0, cur + ((b.dataset.ra || b.dataset.rd) === "+" ? 1 : -1)); inp.value = nv; setR(k, f, nv); if (f === "got") { const mb = document.querySelector(`[data-miss="${CSS.escape(k)}"]`); if (mb) mb.setAttribute("aria-pressed", "false"); } }
